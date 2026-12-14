@@ -462,6 +462,7 @@ function renderPrepPanel() {
         headers: apiHeaders(),
         body: JSON.stringify({ status: next }),
       });
+      if (!resp.ok) return alert((await resp.json()).error);
       if (resp.ok) {
         state.overview = (await resp.json()).overview;
         renderDashboard();
@@ -859,7 +860,13 @@ function renderEventsPanel() {
 function renderWorkshopPanel() {
   const panel = el('panelWorkshop');
   panel.replaceChildren();
-
+  const sizes = state.overview.fleet.flatMap(b => b.sizes);
+  const sum = field => sizes.reduce((n, size) => n + size[field], 0);
+  const headline = document.createElement('h3');
+  headline.textContent = sum('availableNow') + ' of ' + sum('totalStock') + ' available for the next 4 hours · ' + sum('heldCount') + ' in service';
+  const hint = document.createElement('p');
+  hint.textContent = 'Green shows available bikes, yellow shows workshop holds. Future reservations limit how many bikes you can hold.';
+  panel.append(headline, hint);
   const grid = document.createElement('div');
   grid.className = 'fleet-grid';
 
@@ -883,8 +890,21 @@ function renderWorkshopPanel() {
       strong.textContent = `Size ${sz.code}`;
       const meta = document.createElement('span');
       meta.className = 'admin-sub';
-      meta.textContent = `${sz.availableNow}/${sz.totalStock} bookable · ${sz.heldCount} in workshop`;
-      info.append(strong, meta);
+      const bar = document.createElement('div');
+      bar.className = 'stock-track';
+      for (const n of [sz.availableNow, sz.heldCount]) {
+        const part = document.createElement('i');
+        part.style.width = (100 * n / Math.max(1, sz.totalStock)) + '%';
+        bar.append(part);
+      }
+      meta.textContent = sz.availableNow + '/' + sz.totalStock + ' bookable · ' + sz.heldCount + ' in workshop';
+      info.append(strong, meta, bar);
+      if (sz.maxHold < sz.totalStock) {
+        const note = document.createElement('small');
+        note.textContent = 'Reservation limit · ' + sz.maxHold + ' can be held';
+        info.append(note);
+      }
+
 
       const ctrls = document.createElement('div');
       ctrls.className = 'stepper-ctrls';
@@ -899,8 +919,9 @@ function renderWorkshopPanel() {
         const resp = await fetch('./api/admin/workshop-hold', {
           method: 'POST',
           headers: apiHeaders(),
-          body: JSON.stringify({ bikeId: bike.id, sizeCode: sz.code, heldCount: nextHeld, reason: 'Workshop service' }),
+          body: JSON.stringify({ bikeId: bike.id, sizeCode: sz.code, heldCount: nextHeld, expectedHeld: sz.heldCount, reason: 'Workshop service' }),
         });
+        if (!resp.ok) return alert((await resp.json()).error);
         if (resp.ok) {
           state.overview = (await resp.json()).overview;
           renderDashboard();
@@ -920,7 +941,7 @@ function renderWorkshopPanel() {
       const plus = document.createElement('button');
       plus.type = 'button';
       plus.textContent = '+';
-      plus.disabled = sz.heldCount >= sz.totalStock;
+      plus.disabled = sz.heldCount >= (sz.maxHold ?? sz.totalStock);
       plus.title = 'Hold 1 bike for workshop maintenance';
       plus.addEventListener('click', () => updateHold(sz.heldCount + 1));
 
@@ -1091,10 +1112,25 @@ function renderClubPanel() {
   const leftCol = document.createElement('div');
   leftCol.className = 'admin-list';
 
+  const uncovered = document.createElement('button');
+  uncovered.className = 'size-btn';
+  uncovered.type = 'button';
+  const missing = club.upcomingRides.filter(r => !r.leaders.length).length;
+  uncovered.textContent = 'Needs a leader (' + missing + ')';
+  uncovered.setAttribute('aria-pressed', 'false');
+  uncovered.onclick = () => {
+    const filter = uncovered.getAttribute('aria-pressed') !== 'true';
+    uncovered.setAttribute('aria-pressed', String(filter));
+    uncovered.textContent = filter ? 'Show all groups' : 'Needs a leader (' + missing + ')';
+    leftCol.querySelectorAll('[data-covered]').forEach(card => card.hidden = filter);
+  };
+  uncovered.disabled = !missing;
+  leftCol.append(uncovered);
   for (const r of club.upcomingRides) {
     const card = document.createElement('div');
     card.className = 'admin-row-card';
 
+    if (r.leaders.length) card.dataset.covered = 'true';
     const top = document.createElement('div');
     top.className = 'admin-row-head';
     const title = document.createElement('strong');
@@ -1137,8 +1173,9 @@ function renderClubPanel() {
       const resp = await fetch(`./api/admin/rides/${r.id}`, {
         method: 'PATCH',
         headers: apiHeaders(),
-        body: JSON.stringify({ start_time: timeInp.value.trim(), leaders: nextLeaders }),
+        body: JSON.stringify({ start_time: timeInp.value.trim(), leaders: nextLeaders, expectedUpdatedAt: r.updated_at }),
       });
+      if (!resp.ok) return alert((await resp.json()).error);
       if (resp.ok) {
         state.overview = (await resp.json()).overview;
         renderDashboard();

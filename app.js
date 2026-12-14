@@ -246,8 +246,13 @@ function getItemTotal(item) {
   return base + pedal + extrasSum;
 }
 
+let availabilityVersion = 0;
+let availabilityState = '';
 async function refreshLiveAvailability() {
   if (state.backendMode !== 'live') return;
+  const version = ++availabilityVersion;
+  availabilityState = 'loading';
+  renderBikeGrid();
   try {
     const qs = new URLSearchParams({
       pickupDate: state.pickupDate,
@@ -257,14 +262,20 @@ async function refreshLiveAvailability() {
       tourDate: state.tourDate,
     });
     const resp = await fetch(`./api/availability?${qs.toString()}`);
-    if (!resp.ok) return;
+    if (!resp.ok) throw new Error('Unavailable');
     const data = await resp.json();
+    if (version !== availabilityVersion) return;
+    availabilityState = '';
     state.liveFleetStock = data.fleetStock;
     state.liveTourSpots = data.tourSpots;
     renderBikeGrid();
     renderToursSection();
     syncBagIndicators();
-  } catch {}
+  } catch {
+    if (version !== availabilityVersion) return;
+    availabilityState = 'error';
+    renderBikeGrid();
+  }
 }
 
 function buildStaticRidesForDate(seed, dateStr) {
@@ -370,69 +381,43 @@ async function loadInitialBackendOrStatic() {
 
 function setActiveStoryChapter(index) {
   state.activeChapter = index;
-  const chapters = el('storyChapters').querySelectorAll('.story-chapter');
-  const photos = el('storyFrame').querySelectorAll('.story-photo');
-  chapters.forEach((node, idx) => node.classList.toggle('is-active', idx === index));
-  photos.forEach((img, idx) => img.classList.toggle('is-active', idx === index));
-  el('storyRailFill').style.setProperty('--rail-progress', String((index + 1) / STORY_CHAPTERS.length));
+  const chapter = STORY_CHAPTERS[index];
+  const fr = state.lang === 'fr';
+  [...el('storyChapters').children].forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === index)));
+  [...el('storyFrame').children].forEach((img, i) => {
+    img.classList.toggle('is-active', i === index);
+    img.hidden = false;
+    img.setAttribute('aria-hidden', String(i !== index));
+  });
+  el('chapterLabel').textContent = chapter.time[state.lang];
+  el('chapterTitle').textContent = chapter.title[state.lang];
+  el('chapterCopy').textContent = chapter.body[state.lang];
+  el('chapterAction').href = ['#cafe-studio','#fleet','#club','#tours'][index];
+  el('chapterAction').textContent = (fr
+    ? ['Voir le café','Choisir un vélo','Voir les sorties','Découvrir les visites']
+    : ['Visit the café','Choose a bike','Find a club ride','Explore guided tours'])[index] + '  →';
 }
 
 function renderStorySection() {
-  const chaptersWrap = el('storyChapters');
-  const frameWrap = el('storyFrame');
-  chaptersWrap.replaceChildren();
-  frameWrap.replaceChildren();
-
+  const chapters = el('storyChapters');
+  const frame = el('storyFrame');
+  chapters.replaceChildren();
+  frame.replaceChildren();
   STORY_CHAPTERS.forEach((ch, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `story-chapter${idx === state.activeChapter ? ' is-active' : ''}`;
-    btn.dataset.index = String(idx);
-
-    const time = document.createElement('span');
-    time.className = 'chapter-time';
-    time.textContent = ch.time[state.lang];
-
-    const h3 = document.createElement('h3');
-    h3.className = 'chapter-title';
-    h3.textContent = ch.title[state.lang];
-
-    const p = document.createElement('p');
-    p.className = 'chapter-body';
-    p.textContent = ch.body[state.lang];
-
-    btn.append(time, h3, p);
+    btn.textContent = '0' + (idx + 1) + '  ' + (state.lang === 'fr'
+      ? ['Café','Vélo','Club','Paris'] : ['Café','Bike','Club','Paris'])[idx];
     btn.addEventListener('click', () => setActiveStoryChapter(idx));
-    chaptersWrap.appendChild(btn);
-
+    chapters.append(btn);
     const img = document.createElement('img');
-    img.className = `story-photo${idx === state.activeChapter ? ' is-active' : ''}`;
+    img.className = 'story-photo';
     img.src = ch.image;
     img.alt = ch.alt[state.lang];
-    img.loading = idx === 0 ? 'eager' : 'lazy';
-    frameWrap.appendChild(img);
+    img.loading = 'lazy';
+    frame.append(img);
   });
-
   setActiveStoryChapter(state.activeChapter);
-  observeStoryChapters();
-}
-
-let storyObserver = null;
-function observeStoryChapters() {
-  if (storyObserver) storyObserver.disconnect();
-  storyObserver = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          setActiveStoryChapter(Number(entry.target.dataset.index));
-        }
-      }
-    },
-    { rootMargin: '-32% 0px -36% 0px', threshold: 0.2 }
-  );
-  for (const ch of el('storyChapters').querySelectorAll('.story-chapter')) {
-    storyObserver.observe(ch);
-  }
 }
 
 function syncStaticLabels() {
@@ -446,11 +431,11 @@ function syncStaticLabels() {
   el('navBagLabel').textContent = txt.bagLabel;
 
   el('heroKicker').textContent = txt.heroKicker;
-  el('heroTitle').replaceChildren(
-    ...txt.heroTitle
-      .split('\n')
-      .flatMap((line, i) => (i ? [document.createElement('br'), document.createTextNode(line)] : [document.createTextNode(line)]))
-  );
+  const [city, ride] = txt.heroTitle.split('\n');
+  const accent = document.createElement('em');
+  accent.textContent = ride;
+  el('heroTitle').replaceChildren(city, document.createElement('br'), accent);
+  el('storyJump').textContent = state.lang === 'fr' ? 'Notre histoire ↓' : 'Our story ↓';
   el('heroSub').textContent = txt.heroSub;
   el('heroCtaPrimary').textContent = txt.heroCtaPrimary;
   el('heroCtaSecondary').textContent = txt.heroCtaSecondary;
@@ -564,18 +549,21 @@ function syncDeckControls() {
   const ret = computeReturnInfo(state.pickupDate, state.pickupTime, state.durationKey, state.customDays);
   el('returnValue').textContent = `${ret.dateStr} · ${ret.timeStr}`;
 
-  renderGlidingSeg(
-    el('categorySeg'),
-    CATEGORIES.map((c) => {
-      const count = c.id === 'all' ? BIKES.length : BIKES.filter((b) => b.category === c.id).length;
-      return { value: c.id, label: `${c.label[state.lang]} (${count})` };
-    }),
-    state.category,
-    (val) => {
-      state.category = val;
+  const picker = el('categorySeg');
+  picker.replaceChildren();
+  const photos = { all: 'hero-rides', road: 'story-ridley', gravel: 'shifter-detail', city: 'story-family' };
+  for (const c of CATEGORIES) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.category = c.id;
+    button.style.backgroundImage = 'linear-gradient(0deg,#080b0fef,transparent 95%),url("./assets/img/' + photos[c.id] + '.jpg")';
+    button.append(c.label[state.lang], document.createElement('small'));
+    button.onclick = () => {
+      state.category = c.id;
       renderBikeGrid();
-    }
-  );
+    };
+    picker.append(button);
+  }
 
   renderGlidingSeg(
     el('heightSeg'),
@@ -606,10 +594,36 @@ function renderBikeGrid() {
     });
   }
 
+  const fr = state.lang === 'fr';
+  const fits = bike => getMatchingSizesForHeight(bike, state.heightFilter).some(s => getRemainingStock(bike, s) > 0);
+  const matches = BIKES.filter(fits);
+  const count = list.filter(fits).length;
+  el('fitLabel').textContent = fr ? 'Uniquement les vélos adaptés et disponibles' : 'Only show available bikes that fit';
+  for (const button of el('categorySeg').children) {
+    const id = button.dataset.category;
+    button.setAttribute('aria-pressed', String(id === state.category));
+    const n = matches.filter(b => id === 'all' || b.category === id).length;
+    button.lastElementChild.textContent = availabilityState ? '—' : n + (fr ? ' dispo.' : ' available');
+  }
+  const summary = el('fitSummary');
+  summary.textContent = (state.backendMode === 'static' ? (fr ? 'Démo · ' : 'Preview · ') : '') +
+    (count ? (fr ? count + ' sur ' + list.length + ' modèles disponibles à votre taille'
+                 : count + ' of ' + list.length + ' models available in your size')
+           : (fr ? 'Essayez une autre catégorie, taille ou date.' : 'Try another category, height or date.'));
+  if (availabilityState) {
+    summary.textContent = availabilityState === 'loading' ? (fr ? 'Vérification…' : 'Checking availability…')
+      : (fr ? 'Stock indisponible. ' : 'Could not check stock. ');
+    if (availabilityState === 'error') {
+      const retry = document.createElement('button');
+      retry.textContent = fr ? 'Réessayer' : 'Retry';
+      retry.onclick = refreshLiveAvailability;
+      summary.append(retry);
+    }
+    return;
+  }
   for (const bike of list) {
-    const fittingSizes = getMatchingSizesForHeight(bike, state.heightFilter);
-    const hasHeightMatch =
-      state.heightFilter === 'all' || fittingSizes.some((s) => getRemainingStock(bike, s) > 0);
+    const hasHeightMatch = fits(bike);
+    if (!hasHeightMatch && el('onlyFits').checked) continue;
     const selectedSize = getPreferredCardSize(bike);
     const remaining = getRemainingStock(bike, selectedSize);
     const totalLeft = bike.sizes.reduce((sum, s) => sum + getRemainingStock(bike, s), 0);
@@ -1709,7 +1723,13 @@ function renderAll() {
 function bindEvents() {
   segResizeObserver.observe(el('langSeg'));
   segResizeObserver.observe(el('durationSeg'));
-  segResizeObserver.observe(el('categorySeg'));
+  el('onlyFits').onchange = renderBikeGrid;
+  const menu = el('menuToggle');
+  const closeMenu = () => menu.setAttribute('aria-expanded', 'false');
+  menu.onclick = () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+  el('primaryNav').onclick = closeMenu;
+  document.addEventListener('click', e => { if (!el('navPill').contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
   segResizeObserver.observe(el('heightSeg'));
 
   el('pickupDate').addEventListener('change', (e) => {

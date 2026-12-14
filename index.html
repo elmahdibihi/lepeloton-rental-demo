@@ -19,7 +19,8 @@
         <img class="logo-light" src="./assets/img/peloton-wordmark.png" alt="Le Peloton Café">
       </a>
 
-      <nav class="nav-links" aria-label="Primary">
+      <button id="menuToggle" aria-expanded="false" aria-controls="primaryNav" type="button">Menu</button>
+      <nav class="nav-links" id="primaryNav" aria-label="Primary">
         <a href="#story" id="navStoryLink">Story</a>
         <a href="#fleet" id="navFleetLink">Rentals</a>
         <a href="#tours" id="navToursLink">Tours</a>
@@ -50,11 +51,12 @@
 
       <div class="wrap hero-content">
         <p class="hero-kicker hero-enter" style="--stagger: 0" id="heroKicker">17 Rue du Pont Louis-Philippe · Le Marais</p>
-        <h1 class="hero-title hero-enter" style="--stagger: 1" id="heroTitle">Coffee, community,<br>and cycling in Paris.</h1>
-        <p class="hero-sub hero-enter" style="--stagger: 2" id="heroSub">Carbon road, gravel, city, and family bike rentals, guided Bike About Tours, weekly Cycling Club rides, and specialty coffee from one Marais hub.</p>
+        <h1 class="hero-title hero-enter" style="--stagger: 1" id="heroTitle">Paris,<br><em>by bike.</em></h1>
+        <p class="hero-sub hero-enter" style="--stagger: 2" id="heroSub">Meet us for coffee in the Marais. Rent a bike, ride with the club or see Paris with a local guide.</p>
         <div class="hero-actions hero-enter" style="--stagger: 3">
           <a href="#fleet" class="btn-yellow" id="heroCtaPrimary">Rent a bike</a>
           <a href="#tours" class="btn-glass" id="heroCtaSecondary">Guided tours</a>
+          <a href="#story" id="storyJump">Our story ↓</a>
         </div>
       </div>
     </section>
@@ -63,10 +65,13 @@
       <div class="wrap story-grid">
         <div class="story-track-col">
           <h2 class="sr-only" id="storyHeading">Le Peloton Café story</h2>
-          <div class="story-rail" aria-hidden="true">
-            <div class="story-rail-fill" id="storyRailFill"></div>
+          <div id="storyChapters" class="chapter-index"></div>
+          <div aria-live="polite">
+            <p id="chapterLabel"></p>
+            <h3 id="chapterTitle"></h3>
+            <p id="chapterCopy"></p>
+            <a id="chapterAction"></a>
           </div>
-          <div class="story-chapters" id="storyChapters"></div>
         </div>
 
         <div class="story-stage-col">
@@ -113,14 +118,15 @@
           <hr class="deck-rule">
 
           <div class="deck-row deck-filters">
-            <div class="gliding-seg seg-category" id="categorySeg" role="radiogroup" aria-label="Bike category"></div>
+            <label class="fit-only"><input type="checkbox" id="onlyFits"><span id="fitLabel"></span></label>
             <div class="height-strip-wrap">
               <span class="field-caption" id="lblHeight">Rider height</span>
               <div class="gliding-seg seg-height" id="heightSeg" role="radiogroup" aria-labelledby="lblHeight"></div>
             </div>
           </div>
         </div>
-
+        <div class="ride-picker" id="categorySeg" role="group" aria-label="Bike category"></div>
+        <p id="fitSummary" role="status"></p>
         <div class="fleet-grid" id="bikeGrid"></div>
       </div>
     </section>

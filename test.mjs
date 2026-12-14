@@ -19,7 +19,11 @@ import {
   getMatchingSizesForHeight,
   getPickupSlots,
 } from './data.js';
-import { getTodayParis } from './db.js';
+import { getTodayParis, peakDemand } from './db.js';
+
+const windowOf = (start_ms, end_ms) => ({ start_ms, end_ms });
+assert.equal(peakDemand([windowOf(1, 4), windowOf(4, 7)]), 1);
+assert.equal(peakDemand([windowOf(1, 8), windowOf(2, 4), windowOf(4, 7)]), 2);
 import { verifyStripeWebhook } from './stripe.js';
 import { createPelotonApp } from './server.js';
 
@@ -189,6 +193,21 @@ await withServer(
     });
     assert.equal(overbookRes.status, 409);
 
+    const staff = (path, body, method = 'POST') => fetch(baseUrl + '/api/admin/' + path, {
+      method, headers: { 'Content-Type': 'application/json', 'x-organizer-key': 'test-org-secret-1234' },
+      body: JSON.stringify(body),
+    });
+    const xl = { bikeId: '5659947097391104', sizeCode: 'XL', heldCount: 1 };
+    assert.equal((await staff('workshop-hold', xl)).status, 409);
+    assert.equal((await staff('workshop-hold', { ...xl, heldCount: -1 })).status, 400);
+    const changeStatus = status => staff('bookings/' + co.booking.id + '/status', { status });
+    assert.equal((await changeStatus('cancelled')).status, 200);
+    assert.equal((await staff('workshop-hold', xl)).status, 200);
+    assert.equal((await changeStatus('confirmed')).status, 409);
+    assert.equal((await staff('workshop-hold', { ...xl, heldCount: 0, expectedHeld: 0 })).status, 409);
+    assert.equal((await staff('workshop-hold', { ...xl, heldCount: 0, expectedHeld: 1 })).status, 200);
+    assert.equal((await changeStatus('confirmed')).status, 200);
+
     const holdRes = await fetch(`${baseUrl}/api/admin/workshop-hold`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-organizer-key': 'test-org-secret-1234' },
@@ -217,6 +236,17 @@ await withServer(
     assert.equal(clubSignup.status, 200);
     const clubData = await clubSignup.json();
     assert.ok(clubData.rides.find((r) => r.pace === 'Medium').leaders.includes('Tess'));
+    const conflict = await fetch(baseUrl + '/api/leaders/signup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-leader-key': 'test-leader-secret-5678' },
+      body: JSON.stringify({ name: 'Tess', date: futureDate, pace: 'Spicy' }),
+    });
+    assert.equal(conflict.status, 409);
+    const group = clubData.rides.find(r => r.pace === 'Spicy');
+    const edit = changes => staff('rides/' + group.id, changes, 'PATCH');
+    assert.equal((await edit({ leaders: ['Tess'] })).status, 409);
+    assert.equal((await edit({ leaders: ['Unknown person'] })).status, 409);
+    assert.equal((await edit({ leaders: [], expectedUpdatedAt: 'stale' })).status, 409);
+    assert.equal((await edit({ leaders: [], expectedUpdatedAt: group.updated_at })).status, 200);
 
     const myRidesRes = await (
       await fetch(`${baseUrl}/api/leaders/my-rides?name=Tess`, {
