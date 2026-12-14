@@ -282,29 +282,35 @@ export function getWorkshopHoldsMap(db) {
   return map;
 }
 
+// Half-open intervals: a return frees capacity before a pickup at the same time.
+export function peakDemand(rows) {
+  const events = rows.flatMap(r => [[r.start_ms, 1], [r.end_ms, -1]]);
+  events.sort(([a, x], [b, y]) => a - b || x - y);
+  let current = 0, peak = 0;
+  for (const [, delta] of events) peak = Math.max(peak, current += delta);
+  return peak;
+}
+
+export function fleetWindows(db, startMs, endMs) {
+  const rows = db.prepare(`
+    SELECT bb.bike_id, bb.size_code, bb.start_ms, bb.end_ms
+    FROM booking_bikes bb JOIN bookings b ON b.id = bb.booking_id
+    WHERE b.status IN ('confirmed','pending_payment')
+      AND bb.start_ms < ? AND bb.end_ms > ?
+  `).all(endMs, startMs);
+  const groups = new Map();
+  for (const r of rows) {
+    const key = r.bike_id + '::' + r.size_code;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  return groups;
+}
+
 export function getFleetStockSnapshot(db, startMs, endMs) {
   expireStalePendingBookings(db);
   const holds = getWorkshopHoldsMap(db);
-
-  const overlappingRows =
-    startMs > 0 && endMs > startMs
-      ? db
-          .prepare(`
-            SELECT bb.bike_id, bb.size_code, COUNT(*) AS booked_count
-            FROM booking_bikes bb
-            JOIN bookings b ON b.id = bb.booking_id
-            WHERE b.status IN ('confirmed', 'pending_payment')
-              AND bb.start_ms < ?
-              AND bb.end_ms > ?
-            GROUP BY bb.bike_id, bb.size_code
-          `)
-          .all(endMs, startMs)
-      : [];
-
-  const bookedMap = new Map();
-  for (const r of overlappingRows) {
-    bookedMap.set(`${r.bike_id}::${r.size_code}`, Number(r.booked_count));
-  }
+  const windows = endMs > startMs ? fleetWindows(db, startMs, endMs) : new Map();
 
   const stock = {};
   for (const bike of BIKES) {
@@ -312,7 +318,7 @@ export function getFleetStockSnapshot(db, startMs, endMs) {
     for (const sz of bike.sizes) {
       const key = `${bike.id}::${sz.code}`;
       const held = holds.get(key)?.held_count || 0;
-      const booked = bookedMap.get(key) || 0;
+      const booked = peakDemand(windows.get(key) || []);
       stock[bike.id][sz.code] = Math.max(0, sz.stock - held - booked);
     }
   }

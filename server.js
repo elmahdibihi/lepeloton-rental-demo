@@ -22,7 +22,7 @@ import {
   ensureDraftDate,
   expireStalePendingBookings,
   getBookingByRef,
-  getFleetStockSnapshot,
+  fleetWindows, peakDemand, getFleetStockSnapshot,
   getTodayParis,
   getTourAvailabilitySnapshot,
   getWorkshopHoldsMap,
@@ -181,6 +181,78 @@ function csvCell(v) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+function conflict(message) {
+  throw Object.assign(new Error(message), { statusCode: 409 });
+}
+
+function checkGroup(db, ride, names) {
+  const max = CLUB_PACES.find(p => p.pace === ride.pace).maxLeaders;
+  if (names.length > max) conflict('Maximum ' + max + ' leaders for this group.');
+  if (new Set(names.map(n => n.toLowerCase())).size !== names.length) conflict('Duplicate leader.');
+  const others = db.prepare("SELECT pace, leaders FROM rides WHERE ride_date=? AND id<>? AND status IN ('draft','open')")
+    .all(ride.ride_date, ride.id);
+  for (const other of others) {
+    const assigned = JSON.parse(other.leaders);
+    for (const name of names) {
+      if (findLeaderIdx(assigned, name) !== -1) conflict(name + ' is already leading ' + other.pace + ' that day.');
+    }
+  }
+}
+
+// Called inside the same immediate transaction as the booking write.
+function checkCapacity(db, preparedBikes, preparedTours) {
+  const holds = getWorkshopHoldsMap(db);
+
+  for (const pb of preparedBikes) {
+    const szObj = pb.bike.sizes.find((s) => s.code === pb.sizeCode);
+    const held = holds.get(`${pb.bike.id}::${pb.sizeCode}`)?.held_count || 0;
+    const key = pb.bike.id + '::' + pb.sizeCode;
+    const existing = fleetWindows(db, pb.startMs, pb.endMs).get(key) || [];
+    const requested = preparedBikes.filter(x => x.bike.id === pb.bike.id && x.sizeCode === pb.sizeCode
+      && x.startMs < pb.endMs && x.endMs > pb.startMs)
+      .map(x => ({ start_ms: x.startMs, end_ms: x.endMs }));
+    if (peakDemand([...existing, ...requested]) + held > szObj.stock) {
+      throw Object.assign(
+        new Error(`${pb.bike.name} (${pb.sizeCode}) is no longer available for that pickup window.`),
+        { statusCode: 409 }
+      );
+    }
+  }
+
+  for (const pt of preparedTours) {
+    const existing = db
+      .prepare(`
+        SELECT COUNT(*) AS cnt, COALESCE(SUM(bt.adults + bt.kids), 0) AS riders
+        FROM booking_tours bt
+        JOIN bookings b ON b.id = bt.booking_id
+        WHERE b.status IN ('confirmed', 'pending_payment')
+          AND bt.tour_id = ?
+          AND bt.tour_date = ?
+          AND bt.tour_time = ?
+      `)
+      .get(pt.tour.id, pt.tourDate, pt.tourTime);
+
+    const sameSlotTours = preparedTours.filter(
+      (x) => x.tour.id === pt.tour.id && x.tourDate === pt.tourDate && x.tourTime === pt.tourTime
+    );
+    const reqRiders = sameSlotTours.reduce((s, x) => s + x.adults + x.kids, 0);
+
+    if (pt.tour.pricingType === 'private_group') {
+      if (existing.cnt > 0 || sameSlotTours.length > 1) {
+        throw Object.assign(
+          new Error(`${pt.tour.name.en} on ${pt.tourDate} at ${pt.tourTime} is already booked.`),
+          { statusCode: 409 }
+        );
+      }
+    } else if (Number(existing.riders) + reqRiders > pt.tour.capacity) {
+      throw Object.assign(
+        new Error(`Not enough spots left on ${pt.tour.name.en} (${pt.tourDate} ${pt.tourTime}).`),
+        { statusCode: 409 }
+      );
+    }
+  }
+}
+
 function buildAdminOverview(db, leaderKey) {
   expireStalePendingBookings(db);
   const today = getTodayParis();
@@ -200,6 +272,7 @@ function buildAdminOverview(db, leaderKey) {
   const holdsMap = getWorkshopHoldsMap(db);
   const nowMs = Date.now();
   const liveStock = getFleetStockSnapshot(db, nowMs, nowMs + 4 * 3600_000);
+  const future = fleetWindows(db, nowMs, Number.MAX_SAFE_INTEGER);
 
   const fleet = BIKES.map((bike) => ({
     id: bike.id,
@@ -210,6 +283,7 @@ function buildAdminOverview(db, leaderKey) {
       return {
         code: sz.code,
         totalStock: sz.stock,
+        maxHold: Math.max(0, sz.stock - peakDemand(future.get(bike.id + '::' + sz.code) || [])),
         heldCount: hold?.held_count || 0,
         reason: hold?.reason || '',
         availableNow: liveStock[bike.id][sz.code],
@@ -706,72 +780,7 @@ export function createPelotonApp(options = {}) {
         try {
           bookingId = withImmediateTx(db, () => {
             expireStalePendingBookings(db);
-            const holds = getWorkshopHoldsMap(db);
-
-            for (const pb of preparedBikes) {
-              const szObj = pb.bike.sizes.find((s) => s.code === pb.sizeCode);
-              const held = holds.get(`${pb.bike.id}::${pb.sizeCode}`)?.held_count || 0;
-              const overlapBooked = db
-                .prepare(`
-                  SELECT COUNT(*) AS c
-                  FROM booking_bikes bb
-                  JOIN bookings b ON b.id = bb.booking_id
-                  WHERE b.status IN ('confirmed', 'pending_payment')
-                    AND bb.bike_id = ?
-                    AND bb.size_code = ?
-                    AND bb.start_ms < ?
-                    AND bb.end_ms > ?
-                `)
-                .get(pb.bike.id, pb.sizeCode, pb.endMs, pb.startMs).c;
-
-              const sameReqCount = preparedBikes.filter(
-                (x) =>
-                  x.bike.id === pb.bike.id &&
-                  x.sizeCode === pb.sizeCode &&
-                  x.startMs < pb.endMs &&
-                  x.endMs > pb.startMs
-              ).length;
-
-              if (overlapBooked + held + sameReqCount > szObj.stock) {
-                throw Object.assign(
-                  new Error(`${pb.bike.name} (${pb.sizeCode}) is no longer available for that pickup window.`),
-                  { statusCode: 409 }
-                );
-              }
-            }
-
-            for (const pt of preparedTours) {
-              const existing = db
-                .prepare(`
-                  SELECT COUNT(*) AS cnt, COALESCE(SUM(bt.adults + bt.kids), 0) AS riders
-                  FROM booking_tours bt
-                  JOIN bookings b ON b.id = bt.booking_id
-                  WHERE b.status IN ('confirmed', 'pending_payment')
-                    AND bt.tour_id = ?
-                    AND bt.tour_date = ?
-                    AND bt.tour_time = ?
-                `)
-                .get(pt.tour.id, pt.tourDate, pt.tourTime);
-
-              const sameSlotTours = preparedTours.filter(
-                (x) => x.tour.id === pt.tour.id && x.tourDate === pt.tourDate && x.tourTime === pt.tourTime
-              );
-              const reqRiders = sameSlotTours.reduce((s, x) => s + x.adults + x.kids, 0);
-
-              if (pt.tour.pricingType === 'private_group') {
-                if (existing.cnt > 0 || sameSlotTours.length > 1) {
-                  throw Object.assign(
-                    new Error(`${pt.tour.name.en} on ${pt.tourDate} at ${pt.tourTime} is already booked.`),
-                    { statusCode: 409 }
-                  );
-                }
-              } else if (Number(existing.riders) + reqRiders > pt.tour.capacity) {
-                throw Object.assign(
-                  new Error(`Not enough spots left on ${pt.tour.name.en} (${pt.tourDate} ${pt.tourTime}).`),
-                  { statusCode: 409 }
-                );
-              }
-            }
+            checkCapacity(db, preparedBikes, preparedTours);
 
             const insBooking = db
               .prepare(`
@@ -871,11 +880,11 @@ export function createPelotonApp(options = {}) {
         let booking = getBookingByRef(db, refCode);
         if (!booking) return sendJson(res, 404, { error: 'Booking not found.' });
 
-        const sessionId = urlObj.searchParams.get('session_id') || booking.stripe_session_id;
+        const sessionId = booking.stripe_session_id;
         if (booking.status === 'pending_payment' && sessionId && isStripeConfigured(env)) {
           const session = await fetchStripeSession(env.STRIPE_SECRET_KEY, sessionId, fetchImpl);
           if (session && session.payment_status === 'paid') {
-            db.prepare("UPDATE bookings SET status = 'confirmed', updated_at = ? WHERE id = ?").run(
+            db.prepare("UPDATE bookings SET status = 'confirmed', updated_at = ? WHERE id = ? AND status = 'pending_payment'").run(
               nowIso(),
               booking.id
             );
@@ -1037,6 +1046,7 @@ export function createPelotonApp(options = {}) {
                   throw Object.assign(new Error(`${pace} already has ${maxLeaders} ride leaders.`), { statusCode: 409 });
                 }
                 leaders.push(name);
+                checkGroup(db, ride, leaders);
                 const ts = nowIso();
                 db.prepare('UPDATE rides SET leaders = ?, updated_at = ? WHERE id = ?').run(
                   JSON.stringify(leaders),
@@ -1195,14 +1205,26 @@ export function createPelotonApp(options = {}) {
           const sz = bike?.sizes.find((s) => s.code === body.sizeCode);
           if (!bike || !sz) return sendJson(res, 400, { error: 'Invalid bike or frame size.' });
 
-          const heldCount = Math.max(0, Math.min(sz.stock, Math.round(Number(body.heldCount) || 0)));
-          const reason = normalizeName(body.reason, 100);
-          db.prepare(`
-            INSERT INTO workshop_holds (bike_id, size_code, held_count, reason, updated_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(bike_id, size_code)
-            DO UPDATE SET held_count = excluded.held_count, reason = excluded.reason, updated_at = excluded.updated_at
-          `).run(bike.id, sz.code, heldCount, reason, nowIso());
+          const heldCount = body.heldCount;
+          if (!Number.isInteger(heldCount) || heldCount < 0 || heldCount > sz.stock)
+            return sendJson(res, 400, { error: 'Invalid workshop quantity.' });
+          withImmediateTx(db, () => {
+            expireStalePendingBookings(db);
+            const key = bike.id + '::' + sz.code;
+            const current = getWorkshopHoldsMap(db).get(key)?.held_count || 0;
+            if (body.expectedHeld !== undefined && body.expectedHeld !== current)
+              conflict('Stock changed. Refresh the workshop before editing.');
+            const future = fleetWindows(db, Date.now(), Number.MAX_SAFE_INTEGER);
+            if (heldCount > current && heldCount + peakDemand(future.get(key) || []) > sz.stock)
+              conflict('A reservation needs this bike. Reassign or cancel it before holding.');
+            const reason = normalizeName(body.reason, 100);
+            db.prepare(`
+              INSERT INTO workshop_holds (bike_id, size_code, held_count, reason, updated_at)
+              VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT(bike_id, size_code)
+              DO UPDATE SET held_count = excluded.held_count, reason = excluded.reason, updated_at = excluded.updated_at
+            `).run(bike.id, sz.code, heldCount, reason, nowIso());
+          });
 
           return sendJson(res, 200, { ok: true, overview: buildAdminOverview(db, leaderKey) });
         }
@@ -1215,7 +1237,22 @@ export function createPelotonApp(options = {}) {
           if (!['confirmed', 'cancelled'].includes(status)) {
             return sendJson(res, 400, { error: 'Invalid status.' });
           }
-          db.prepare('UPDATE bookings SET status = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), id);
+          withImmediateTx(db, () => {
+            expireStalePendingBookings(db);
+            const booking = db.prepare('SELECT status FROM bookings WHERE id=?').get(id);
+            if (!booking) throw Object.assign(new Error('Booking not found.'), { statusCode: 404 });
+            if (status === 'confirmed' && booking.status === 'cancelled') {
+              const bikes = db.prepare('SELECT * FROM booking_bikes WHERE booking_id=?').all(id).map(r => ({
+                bike: BIKES.find(b => b.id === r.bike_id), sizeCode: r.size_code, startMs: r.start_ms, endMs: r.end_ms
+              }));
+              const tours = db.prepare('SELECT * FROM booking_tours WHERE booking_id=?').all(id).map(r => ({
+                tour: TOURS.find(t => t.id === r.tour_id), tourDate: r.tour_date, tourTime: r.tour_time,
+                adults: r.adults, kids: r.kids
+              }));
+              checkCapacity(db, bikes, tours);
+            }
+            db.prepare('UPDATE bookings SET status = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), id);
+          });
           return sendJson(res, 200, { ok: true, overview: buildAdminOverview(db, leaderKey) });
         }
 
@@ -1329,37 +1366,48 @@ export function createPelotonApp(options = {}) {
         const rideEditMatch = pathname.match(/^\/api\/admin\/rides\/(\d+)$/);
         if (req.method === 'PATCH' && rideEditMatch) {
           const id = Number(rideEditMatch[1]);
-          const existing = db.prepare('SELECT * FROM rides WHERE id = ?').get(id);
-          if (!existing) return sendJson(res, 404, { error: 'Ride not found.' });
           const body = await readJsonBody(req);
-          const leaders =
-            body.leaders !== undefined
-              ? (Array.isArray(body.leaders) ? body.leaders : String(body.leaders).split(','))
-                  .map((s) => normalizeName(s, 48))
-                  .filter(Boolean)
-              : JSON.parse(existing.leaders || '[]');
-
-          for (const l of leaders) {
-            db.prepare('INSERT OR IGNORE INTO leaders (name, active) VALUES (?, 1)').run(l);
-          }
-
-          db.prepare(`
-            UPDATE rides SET
-              title = ?, start_time = ?, status = ?, leaders = ?, route_name = ?, route_url = ?, notes = ?, updated_at = ?
-            WHERE id = ?
-          `).run(
-            body.title !== undefined ? normalizeName(body.title, 80) : existing.title,
-            body.start_time !== undefined ? normalizeName(body.start_time, 16) : existing.start_time,
-            body.status !== undefined && ['open', 'draft', 'completed', 'cancelled'].includes(body.status)
-              ? body.status
-              : existing.status,
-            JSON.stringify(leaders),
-            body.route_name !== undefined ? normalizeName(body.route_name, 100) : existing.route_name,
-            body.route_url !== undefined ? String(body.route_url).trim().slice(0, 250) : existing.route_url,
-            body.notes !== undefined ? normalizeName(body.notes, 240) : existing.notes,
-            nowIso(),
-            id
-          );
+          withImmediateTx(db, () => {
+            const existing = db.prepare('SELECT * FROM rides WHERE id = ?').get(id);
+            if (!existing) throw Object.assign(new Error('Ride not found.'), { statusCode: 404 });
+            if (body.expectedUpdatedAt && existing.updated_at !== body.expectedUpdatedAt)
+              conflict('The roster changed. Refresh before editing.');
+            const leaders =
+              body.leaders !== undefined
+                ? (Array.isArray(body.leaders) ? body.leaders : String(body.leaders).split(','))
+                    .map((s) => normalizeName(s, 48))
+                    .filter(Boolean)
+                : JSON.parse(existing.leaders || '[]');
+            const roster = db.prepare('SELECT name FROM leaders WHERE active=1').all();
+            const status = body.status ?? existing.status;
+            if (!['open','draft','completed','cancelled'].includes(status))
+              throw Object.assign(new Error('Invalid ride status.'), { statusCode: 400 });
+            if (['open','draft'].includes(status)) {
+              leaders.forEach((name, i) => {
+                const match = roster.find(r => r.name.toLowerCase() === name.toLowerCase());
+                if (!match) conflict('Add ' + name + ' to the active roster first.');
+                leaders[i] = match.name;
+              });
+              checkGroup(db, existing, leaders);
+            }
+            db.prepare(`
+              UPDATE rides SET
+                title = ?, start_time = ?, status = ?, leaders = ?, route_name = ?, route_url = ?, notes = ?, updated_at = ?
+              WHERE id = ?
+            `).run(
+              body.title !== undefined ? normalizeName(body.title, 80) : existing.title,
+              body.start_time !== undefined ? normalizeName(body.start_time, 16) : existing.start_time,
+              body.status !== undefined && ['open', 'draft', 'completed', 'cancelled'].includes(body.status)
+                ? body.status
+                : existing.status,
+              JSON.stringify(leaders),
+              body.route_name !== undefined ? normalizeName(body.route_name, 100) : existing.route_name,
+              body.route_url !== undefined ? String(body.route_url).trim().slice(0, 250) : existing.route_url,
+              body.notes !== undefined ? normalizeName(body.notes, 240) : existing.notes,
+              nowIso(),
+              id
+            );
+          });
           return sendJson(res, 200, { ok: true, overview: buildAdminOverview(db, leaderKey) });
         }
 

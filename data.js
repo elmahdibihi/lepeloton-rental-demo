@@ -24,15 +24,9 @@ export const STORE = {
 export const STORY_CHAPTERS = [
   {
     id: 'espresso',
-    time: { en: 'Since 2015 · Our story', fr: 'Depuis 2015 · Notre histoire' },
-    title: {
-      en: 'Born from ten years of Bike About Tours.',
-      fr: 'Né de dix ans avec Bike About Tours.',
-    },
-    body: {
-      en: 'Christian Osburn & Paul Barron opened Le Peloton Café in 2015 to bring coffee, cycling, and community to central Paris—serving Paris roasters Belleville, Ambicion, Plural, and Coutume in a dog-friendly Marais hub.',
-      fr: 'Après dix ans de visites avec Bike About Tours, Christian Osburn et Paul Barron ont ouvert Le Peloton Café en 2015—avec les torréfacteurs parisiens Belleville, Ambicion, Plural et Coutume dans un café chaleureux et dog-friendly.',
-    },
+    time: {"en":"At the counter","fr":"Au comptoir"},
+    title: {"en":"It started with a coffee.","fr":"Tout a commencé autour d’un café."},
+    body: {"en":"After ten years showing people Paris by bike, Christian and Paul opened a café in the Marais in 2015. A place to meet before a ride, and to stay long after it.","fr":"Après dix ans à faire découvrir Paris à vélo, Christian et Paul ouvrent un café dans le Marais en 2015. On s’y retrouve avant de rouler. On s’y attarde au retour."},
     image: './assets/img/story-coffee.jpg',
     alt: {
       en: 'Barista pulling espresso inside Le Peloton Café',
@@ -41,15 +35,9 @@ export const STORY_CHAPTERS = [
   },
   {
     id: 'cobbles',
-    time: { en: 'Bike rentals · Road & Gravel', fr: 'Locations · Route & Gravel' },
-    title: {
-      en: 'From Paris cobbles to surrounding climbs.',
-      fr: 'Des pavés parisiens aux côtes alentour.',
-    },
-    body: {
-      en: 'Ridley Fenix carbon, Eddy Merckx 105, Canyon Endurace, and 42 mm Kanzo gravel bikes for exploring the Paris region. All road rentals come with flat pedals, with Shimano SPD-SL, SPD, and LOOK KEO available.',
-      fr: 'Ridley Fenix carbone, Eddy Merckx 105, Canyon Endurace et gravel Kanzo 42 mm pour explorer la région parisienne. Pédales plates incluses, ou montage Shimano SPD-SL, SPD et LOOK KEO.',
-    },
+    time: {"en":"On the cobbles","fr":"Sur les pavés"},
+    title: {"en":"The first few turns.","fr":"Les premiers coups de pédale."},
+    body: {"en":"Outside, the cobbles give way to the banks of the Seine. Take a city bike along the river or clip into a road bike and head for the hills.","fr":"Au bout des pavés, les quais de Seine. Longez le fleuve à vélo de ville ou chaussez vos cales pour aller chercher les premières côtes."},
     image: './assets/img/story-cobbles.jpg',
     alt: {
       en: 'Road cyclist on Marais cobblestones outside Le Peloton Café',
@@ -58,15 +46,9 @@ export const STORY_CHAPTERS = [
   },
   {
     id: 'club',
-    time: { en: 'Cycling Club · 40–100 km', fr: 'Cycling Club · 40–100 km' },
-    title: {
-      en: 'Weekly group rides for every pace.',
-      fr: 'Sorties hebdomadaires pour chaque allure.',
-    },
-    body: {
-      en: 'Join Le Peloton’s international riding community across Mild (18–21 km/h), Medium (22–25 km/h), and Spicy (26–29 km/h) road and gravel rides—or book a private guided ride on a fitted Ridley Fenix.',
-      fr: 'Rejoignez la communauté internationale du Peloton sur nos sorties Mild (18–21 km/h), Medium (22–25 km/h) et Spicy (26–29 km/h), ou réservez une sortie guidée privée sur Ridley Fenix.',
-    },
+    time: {"en":"With the club","fr":"En peloton"},
+    title: {"en":"Find your wheel.","fr":"Trouvez votre rythme."},
+    body: {"en":"The city falls behind and the group settles into a rhythm. Pick a pace from Mild to Spicy and join us for 40 to 100 km on road or gravel.","fr":"Paris s’éloigne et le groupe prend son rythme. De Mild à Spicy, choisissez votre allure pour 40 à 100 km sur route ou en gravel."},
     image: './assets/img/story-ridley.jpg',
     alt: {
       en: 'Ridley Fenix SL Disc road bike on open tarmac',
@@ -75,15 +57,9 @@ export const STORY_CHAPTERS = [
   },
   {
     id: 'tours',
-    time: { en: 'Bike About Tours · City & Family', fr: 'Bike About Tours · Ville & Famille' },
-    title: {
-      en: 'Charming streets, bike lanes, and long riversides.',
-      fr: 'Rues pavées, pistes cyclables et berges de Seine.',
-    },
-    body: {
-      en: 'In partnership with our sister company Bike About Tours, explore Paris at a leisurely pace on a 3-speed city bike or Yuba Kombi family longtail—or join small-group Hidden Paris, Monuments, and Versailles tours.',
-      fr: 'En partenariat avec Bike About Tours, découvrez Paris tranquillement en vélo de ville 3 vitesses ou longtail famille Yuba Kombi—ou rejoignez nos visites guidées Paris Insolite, Monuments et Versailles.',
-    },
+    time: {"en":"Back in Paris","fr":"Retour à Paris"},
+    title: {"en":"Take the long way home.","fr":"Par les petites rues."},
+    body: {"en":"There’s always another street to discover. Follow a Bike About Tours guide through the quieter corners of Paris, then meet us back at the café.","fr":"Il reste toujours une ruelle à découvrir. Suivez les guides de Bike About Tours dans les coins tranquilles de Paris. Rendez-vous au café au retour."},
     image: './assets/img/story-city.jpg',
     alt: {
       en: 'Cyclist with coffee cup and yellow city bike outside Le Peloton Café',
@@ -207,7 +183,7 @@ export const BIKES = [
       en: 'Responsive, comfortable carbon performance road bike built to glide over Paris cobblestones and tackle climbs with confidence.',
       fr: 'Vélo de route carbone réactif et confortable, conçu pour glisser sur les pavés parisiens et aborder les ascensions avec assurance.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-5474683819393024.png?v=1794833914245',
+    image: './assets/img/bike-5474683819393024.png',
     badge: null,
     summaryLine: {
       en: 'Ultegra 2×11 · 11–34T · 1,140 g frame (M) · Helmet & repair kit',
@@ -249,7 +225,7 @@ export const BIKES = [
       en: 'Lightweight 7E7 carbon chassis paired with 12-speed Shimano 105 shifting, curved seat stays, and 28 mm Vittoria rubber.',
       fr: 'Cadre carbone 7E7 équipé en Shimano 105 12 vitesses, haubans confort et pneus Vittoria Rubino 28 mm.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-5225922316206080.png?v=1795009883798',
+    image: './assets/img/bike-5225922316206080.png',
     badge: { en: 'New fleet', fr: 'Nouveau' },
     summaryLine: {
       en: 'Shimano 105 2×12 · 28 mm tyres · Hydraulic disc · Helmet & kit',
@@ -288,7 +264,7 @@ export const BIKES = [
       en: 'Relaxed endurance cockpit with a light aluminium frame and carbon fork, calibrated specifically for tall riders above 191 cm.',
       fr: 'Poste de pilotage confortable en aluminium léger et fourche carbone, préparé en taille XL pour les cyclistes dès 191 cm.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-5659947097391104.png?v=1795008735672',
+    image: './assets/img/bike-5659947097391104.png',
     badge: { en: 'XL · 191+ cm', fr: 'XL · 191+ cm' },
     summaryLine: {
       en: 'Tiagra 2×10 · Carbon fork · XL frame · Helmet & kit',
@@ -326,7 +302,7 @@ export const BIKES = [
       en: 'Agile gravel geometry with 42 mm tyres built for a wide variety of terrains, from Paris cobbles to forest trails in the area.',
       fr: 'Géométrie gravel agile avec pneus de 42 mm adaptée à tous les terrains, des pavés parisiens aux sentiers forestiers alentour.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-5515992322015232.png?v=1794835718497',
+    image: './assets/img/bike-5515992322015232.png',
     badge: null,
     summaryLine: {
       en: '6061-T6 alloy + carbon fork · 42 mm tyres · Helmet & kit',
@@ -365,7 +341,7 @@ export const BIKES = [
       en: 'Easy step-through city geometry with an internal 3-speed hub and front basket—tailored for Marais lanes and car-free Seine banks.',
       fr: 'Cadre ouvert confortable avec moyeu 3 vitesses et panier avant pour flâner dans le Marais et sur les berges de Seine.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-6274019981524992.png?v=1795007166721',
+    image: './assets/img/bike-6274019981524992.png',
     badge: null,
     summaryLine: {
       en: '3-speed hub · Front basket · Baby-seat ready · Helmet & lock',
@@ -401,7 +377,7 @@ export const BIKES = [
       en: 'Nimble non-electric Yuba Kombi cargo frame with 24" wheels and a low standover height for riding Paris together.',
       fr: 'Longtail musculaire Yuba Kombi maniable à roues 24" et enjambement bas pour rouler dans Paris à plusieurs.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-4706998982541312.png?v=1795006590381',
+    image: './assets/img/bike-4706998982541312.png',
     badge: { en: 'Family cargo', fr: 'Cargo famille' },
     summaryLine: {
       en: '1–3 riders · 200 kg limit · 24" wheels · Helmet & lock',
@@ -437,7 +413,7 @@ export const BIKES = [
       en: 'Light 24-inch junior bike with intuitive 3-speed shifting for family loops along the Seine.',
       fr: 'Vélo enfant 24 pouces léger à 3 vitesses pour les sorties en famille le long des quais.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-5936229393629184.png?v=1795007427156',
+    image: './assets/img/bike-5936229393629184.png',
     badge: { en: 'Ages 8–12', fr: '8–12 ans' },
     summaryLine: {
       en: '24" wheels · 125–150 cm · Helmet & lock',
@@ -473,7 +449,7 @@ export const BIKES = [
       en: 'Stable 20-inch bike scaled for younger riders discovering Paris beside parents.',
       fr: 'Vélo enfant 20 pouces maniable et stable pour accompagner les parents à travers Paris.',
     },
-    image: 'https://storage.googleapis.com/brm-cdn/store/lepelotoncafe/pf-6733408932724736.png?v=1701253622934',
+    image: './assets/img/bike-6733408932724736.png',
     badge: { en: 'Ages 5–8', fr: '5–8 ans' },
     summaryLine: {
       en: '20" wheels · 105–125 cm · Helmet & lock',
@@ -672,12 +648,12 @@ export const I18N = {
     navCafe: 'Café & Studio',
     bagLabel: 'Bag',
     heroKicker: '17 Rue du Pont Louis-Philippe · Le Marais',
-    heroTitle: 'Coffee, community,\nand cycling in Paris.',
-    heroSub: 'Carbon road, gravel, city, and family bike rentals, guided Bike About Tours, weekly Cycling Club rides, and specialty coffee from one Marais hub.',
+    heroTitle: 'Paris,\nby bike.',
+    heroSub: 'Meet us for coffee in the Marais. Rent a bike, ride with the club or see Paris with a local guide.',
     heroCtaPrimary: 'Rent a bike',
     heroCtaSecondary: 'Guided tours',
     fleetTitle: 'Choose your ride',
-    fleetMeta: 'Helmet & repair kit included · Live workshop inventory · 20% French VAT incl.',
+    fleetMeta: 'Pick a time and your height to see what fits. Helmet and repair kit included.',
     pickupDate: 'Pickup',
     pickupTime: 'Time',
     duration: 'Duration',
@@ -777,12 +753,12 @@ export const I18N = {
     navCafe: 'Café & Studio',
     bagLabel: 'Panier',
     heroKicker: '17 Rue du Pont Louis-Philippe · Le Marais',
-    heroTitle: 'Café, communauté\net vélo à Paris.',
-    heroSub: 'Locations route carbone, gravel, ville et famille, visites guidées Bike About Tours, sorties du Cycling Club et café de spécialité au cœur du Marais.',
+    heroTitle: 'Paris,\nà vélo.',
+    heroSub: 'Un café dans le Marais, puis en selle. Louez un vélo, rejoignez le club ou partez avec un guide parisien.',
     heroCtaPrimary: 'Louer un vélo',
     heroCtaSecondary: 'Visites guidées',
     fleetTitle: 'Choisissez votre vélo',
-    fleetMeta: 'Casque et kit réparation inclus · Stock atelier en direct · TVA 20 % incl.',
+    fleetMeta: 'Choisissez un créneau et votre taille pour trouver votre vélo. Casque et kit de réparation inclus.',
     pickupDate: 'Départ',
     pickupTime: 'Heure',
     duration: 'Durée',

@@ -334,15 +334,27 @@ function renderCards() {
         chips.appendChild(chip);
       }
     }
-    leaderBox.append(statusLine, chips);
+    const meter = document.createElement('div');
+    meter.className = 'coverage';
+    for (let i = 0; i < meta.maxLeaders; i++) {
+      const slot = document.createElement('i');
+      if (i < leaders.length) slot.className = 'assigned';
+      meter.append(slot);
+    }
+    leaderBox.append(statusLine, meter, chips);
 
     const actions = document.createElement('div');
     actions.className = 'club-card-actions';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = isLeading ? 'btn-ghost' : 'btn-yellow';
-    btn.disabled = !isLeading && isFull;
-    btn.textContent = isLeading ? 'Withdraw from group' : isFull ? '4/4 leaders' : 'Lead this group';
+    const other = state.rides.find(r => r.pace !== paceName &&
+      !['cancelled','completed'].includes(r.effective_status || r.status) &&
+      r.leaders.some(name => name.toLowerCase() === state.selectedLeader?.toLowerCase()));
+    const closed = ['cancelled','completed'].includes(ride.effective_status || ride.status);
+    btn.disabled = closed || (!isLeading && (isFull || Boolean(other)));
+    btn.textContent = closed ? 'Group closed' : isLeading ? 'Withdraw from group'
+      : other ? 'Already leading ' + other.pace : isFull ? 'Group full' : 'Lead this group';
     btn.addEventListener('click', () => mutateLeader(state.date, paceName, isLeading ? 'withdraw' : 'signup'));
     actions.appendChild(btn);
 
